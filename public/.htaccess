@@ -1,0 +1,38 @@
+Options -Indexes
+DirectoryIndex index.php
+
+# Hardening: the fresh-install utility is reachable only from this server.
+<Files "install.php">
+    Require local
+</Files>
+
+# Clean addresses: /dashboard instead of /dashboard.php. The files stay .php; only the address changes.
+# Works unchanged on localhost (Alias /primis -> .../public) and on the live server (site root):
+# %{CONTEXT_PREFIX} is "/primis" under the alias and empty at the site root.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # tells PHP (redirect()) that clean addresses work here, so its redirects can skip the extra hop
+    SetEnv PRIMIS_CLEAN_URLS 1
+
+    # 1. Old links: a browser asking for page.php (GET) is sent to the clean address, query string kept.
+    #    Form posts, the api/ folder and index.php are left alone.
+    RewriteCond %{REQUEST_METHOD} =GET
+    RewriteCond %{REQUEST_URI} !/api/
+    RewriteCond %{THE_REQUEST} \s([^?\s]*?)/([^/?\s]+)\.php(\?[^\s]*)?\s [NC]
+    RewriteCond %2 !^index$ [NC]
+    RewriteRule ^ %1/%2%3 [R=301,L,NE]
+
+    # 2. Clean address: /page is served by page.php when that file exists (folders and real files are served as they are).
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^([^/]+?)/?$ %{CONTEXT_PREFIX}/$1.php [L,QSA]
+</IfModule>
+
+# Hardening: basic browser security headers.
+<IfModule headers_module>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always unset X-Powered-By
+</IfModule>

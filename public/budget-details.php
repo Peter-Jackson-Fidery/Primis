@@ -1,0 +1,112 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/../config/database.php';require_once __DIR__.'/../includes/auth.php';
+require_once __DIR__.'/../includes/budget_control.php';require_login();
+if(!user_can_any(['view_budget','view_budget_tasks','manage_budget_tasks'])){http_response_code(403);require __DIR__.'/access-denied.php';exit;}
+$userId=current_user_id();$d=$pdo->prepare('SELECT e.department FROM users u JOIN employees e ON e.id=u.employee_id WHERE u.id=? LIMIT 1');$d->execute([$userId]);$departmentId=(int)($d->fetchColumn()?:0);$canCreate=user_can_any(['create_budget','manage_budget_tasks']);$canUpdate=user_can_any(['update_budget','manage_budget_tasks']);$canDelete=user_can_any(['delete_budget','manage_budget_tasks']);$activityId=(int)($_GET['activity_id']??$_POST['activity_id']??0);$errors=[];$success='';
+function budget_detail_owned(PDO $pdo,int $activityId,int $departmentId):bool{$q=$pdo->prepare("SELECT COUNT(*) FROM tasksmis_activities a JOIN tasksmis_targets t ON t.id=a.target_id JOIN tasksmis_objectives o ON o.id=a.objective_id JOIN financial_years fy ON fy.id=o.financial_year JOIN activity_statuses fs ON fs.id=fy.is_active WHERE a.id=? AND t.department_id=? AND fs.status='Active'");$q->execute([$activityId,$departmentId]);return (int)$q->fetchColumn()>0;}
+if($activityId<1||$departmentId<1||!budget_detail_owned($pdo,$activityId,$departmentId)){http_response_code(404);exit('Budget activity not found in your department or active financial year.');}
+if($_SERVER['REQUEST_METHOD']==='POST'){verify_csrf();try{$action=(string)($_POST['action']??'');$id=(int)($_POST['budget_id']??0);if($action==='update_budget_line'){if(!$canUpdate)throw new RuntimeException('You do not have permission to update budgets.');$code=trim((string)($_POST['gfs_code']??''));$desc=trim((string)($_POST['description']??''));$amount=str_replace(',', '', trim((string)($_POST['budget']??'')));$balance=str_replace(',', '', trim((string)($_POST['balance']??'')));if($code===''||$desc===''||$amount===''||$balance===''||!is_numeric($amount)||!is_numeric($balance)||(float)$amount<0||(float)$balance<0)throw new RuntimeException('Enter a valid GFS code, description, budget and balance.');$bcFy=bc_active_fy($pdo);if(!$bcFy)throw new RuntimeException('No active financial year is configured.');bc_assert_open($pdo,$departmentId,$bcFy,'edit a budget line');$pdo->beginTransaction();bc_assert_ceiling($pdo,$departmentId,$bcFy,(float)$amount,$id);
+$q=$pdo->prepare("UPDATE tasksmis_budgets b JOIN tasksmis_targets t ON t.id=b.target_id JOIN tasksmis_objectives o ON o.id=b.objective_id JOIN financial_years fy ON fy.id=o.financial_year JOIN activity_statuses fs ON fs.id=fy.is_active SET b.gfs_code=?,b.description=?,b.budget=?,b.balance=? WHERE b.id=? AND b.activity_id=? AND t.department_id=? AND fs.status='Active'");$q->execute([$code,$desc,number_format((float)$amount,0,'.',''),number_format((float)$balance,0,'.',''),$id,$activityId,$departmentId]);if(!$q->rowCount()){ $check=$pdo->prepare('SELECT b.id FROM tasksmis_budgets b JOIN tasksmis_targets t ON t.id=b.target_id WHERE b.id=? AND b.activity_id=? AND t.department_id=?');$check->execute([$id,$activityId,$departmentId]);if(!$check->fetchColumn())throw new RuntimeException('Budget line not found.'); }$pdo->commit();if(function_exists('write_audit_log'))write_audit_log('budget_line_updated','Updated budget line ID '.$id.' (activity ID '.$activityId.') to Tsh '.bc_money($amount));$_SESSION['budget_detail_flash']='Budget line updated.';redirect('budget-details.php?activity_id='.$activityId.'&mode=edit');}
+if($action==='delete_budget_line'){if(!$canDelete)throw new RuntimeException('You do not have permission to delete budgets.');$bcFy=bc_active_fy($pdo);if(!$bcFy)throw new RuntimeException('No active financial year is configured.');bc_assert_open($pdo,$departmentId,$bcFy,'delete a budget line');$q=$pdo->prepare("DELETE b FROM tasksmis_budgets b JOIN tasksmis_targets t ON t.id=b.target_id JOIN tasksmis_objectives o ON o.id=b.objective_id JOIN financial_years fy ON fy.id=o.financial_year JOIN activity_statuses fs ON fs.id=fy.is_active WHERE b.id=? AND b.activity_id=? AND t.department_id=? AND fs.status='Active'");$q->execute([$id,$activityId,$departmentId]);if(!$q->rowCount())throw new RuntimeException('Budget line not found or already deleted.');if(function_exists('write_audit_log'))write_audit_log('budget_line_deleted','Deleted budget line ID '.$id.' (activity ID '.$activityId.')');$_SESSION['budget_detail_flash']='Budget line permanently deleted.';redirect('budget-details.php?activity_id='.$activityId.'&mode=delete');}
+}catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();$errors[]=$e->getMessage();}}
+if(isset($_SESSION['budget_detail_flash'])){$success=(string)$_SESSION['budget_detail_flash'];unset($_SESSION['budget_detail_flash']);}
+$meta=$pdo->prepare("SELECT a.activity_code,a.activity_name,o.objective_code,t.target_code,fy.financial_year FROM tasksmis_activities a JOIN tasksmis_targets t ON t.id=a.target_id JOIN tasksmis_objectives o ON o.id=a.objective_id JOIN financial_years fy ON fy.id=o.financial_year WHERE a.id=? AND t.department_id=?");$meta->execute([$activityId,$departmentId]);$activity=$meta->fetch(PDO::FETCH_ASSOC);if(!$activity){http_response_code(404);exit('Activity not found.');}
+$q=$pdo->prepare("SELECT b.* FROM tasksmis_budgets b JOIN tasksmis_targets t ON t.id=b.target_id JOIN tasksmis_objectives o ON o.id=b.objective_id JOIN financial_years fy ON fy.id=o.financial_year JOIN activity_statuses fs ON fs.id=fy.is_active JOIN activity_statuses bs ON bs.id=b.is_active WHERE b.activity_id=? AND t.department_id=? AND fs.status='Active' AND bs.status='Active' ORDER BY b.gfs_code,b.id");$q->execute([$activityId,$departmentId]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);$activityBudgetTotal=array_sum(array_map(static fn($r)=>(float)$r['budget'],$rows));$activityBalanceTotal=array_sum(array_map(static fn($r)=>(float)$r['balance'],$rows));$title='Activity Details';require_once __DIR__.'/../includes/header.php';
+?>
+<div class="page-content"><div class="settings-table-frame targets-table-frame"><div class="section-heading settings-section-heading settings-frame-heading" style="justify-content:flex-end"><div class="page-actions"><a class="btn btn-outline-secondary" href="budget-tasks.php"><i class="fa fa-arrow-left me-1"></i>Back to Budget</a></div></div>
+<?php $bcFy2=bc_active_fy($pdo);$bcStatus2=$bcFy2?bc_status($pdo,$departmentId,(int)$bcFy2['id']):null;if($bcStatus2):?><div class="m-3 mb-2"><?=bc_control_alerts_html($bcStatus2,bc_department_name($pdo,$departmentId),(string)$bcFy2['financial_year'])?><?php if($bcStatus2['ceiling']!==null):?><div class="alert alert-light border" role="status"><strong>Departmental budget ceiling:</strong> Tsh <?=bc_money($bcStatus2['ceiling'])?>/= · created Tsh <?=bc_money($bcStatus2['total'])?>/= · remaining Tsh <?=bc_money(max(0,$bcStatus2['ceiling']-$bcStatus2['total']))?>/=</div><?php endif;?></div><?php endif;?>
+<div class="alert alert-primary budget-details-summary-alert mb-3" role="status">Total Budget for <strong><?=e($activity['activity_name'])?> - <?=e($activity['activity_code'])?></strong> is <strong><?=number_format((float)$activityBudgetTotal,0,'.',',')?></strong>, Balance is <strong><?=number_format((float)$activityBalanceTotal,0,'.',',')?></strong>.</div>
+<?php foreach($errors as $e):?><div class="alert alert-danger m-3"><?=e($e)?></div><?php endforeach;?><?php if($success):?><div class="alert alert-success m-3"><?=e($success)?></div><?php endif;?>
+<div class="dt-toolbar d-flex justify-content-between align-items-center gap-3 flex-wrap mb-2"><div class="dt-buttons"><button type="button" class="dt-btn" onclick="primisBudgetDetailExport('copy')">Copy</button><button type="button" class="dt-btn" onclick="primisBudgetDetailExport('csv')">CSV</button><button type="button" class="dt-btn" onclick="primisBudgetDetailExport('excel')">Excel</button><button type="button" class="dt-btn" onclick="primisBudgetDetailExport('pdf')">PDF</button><button type="button" class="dt-btn" onclick="primisBudgetDetailExport('print')">Print</button></div></div>
+<div class="row g-2 mb-3"><div class="col-12"><input class="form-control" id="budgetDetailSearch" placeholder="Search"></div></div>
+<div class="table-responsive user-table-responsive budget-detail-table-scroll"><table class="table align-middle table-hover" id="budgetDetailTable"><thead><tr><th>S/No.</th><th>CODE</th><th>DESCRIPTION</th><th class="text-end">BUDGET</th><th class="text-end">BALANCE</th><th class="budget-detail-action-heading">ACTION</th></tr></thead><tbody><?php foreach($rows as $i=>$r):?><tr class="budget-detail-row"><td class="budget-serial"><?=$i+1?></td><td><?=e($r['gfs_code'])?></td><td><?=e($r['description'])?></td><td class="text-end"><?=number_format((float)$r['budget'],0,'.',',')?></td><td class="text-end"><?=number_format((float)$r['balance'],0,'.',',')?></td><td class="user-action-cell budget-detail-action-cell"><div class="dropdown budget-detail-dropdown"><button class="btn btn-sm task-action-trigger" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-label="Budget line actions"><i class="fa fa-ellipsis-v"></i></button><ul class="dropdown-menu dropdown-menu-end task-action-menu"><li class="task-menu-head"><?=e($r['gfs_code'])?></li><?php if($canUpdate):?><li><button class="dropdown-item task-act-edit" type="button" data-bs-toggle="modal" data-bs-target="#editBudgetModal<?=$r['id']?>"><span class="task-act-icon"><i class="fa fa-pencil"></i></span>Edit</button></li><?php endif;?><?php if($canDelete):?><?php if($canUpdate):?><li><hr class="dropdown-divider"></li><?php endif;?><li><button class="dropdown-item task-act-delete" type="button" data-bs-toggle="modal" data-bs-target="#deleteBudgetModal<?=$r['id']?>"><span class="task-act-icon"><i class="fa fa-trash"></i></span>Delete</button></li><?php endif;?><?php if(!$canUpdate&&!$canDelete):?><li><span class="dropdown-item-text text-muted">No action allowed</span></li><?php endif;?></ul></div></td></tr><?php endforeach;?><?php if(!$rows):?><?php endif;?><tr class="budget-detail-no-data" <?=count($rows)?'hidden':''?>><td colspan="6" class="primis-empty-state">No data available in table</td></tr></tbody><tfoot><tr><th>S/No.</th><th>CODE</th><th>DESCRIPTION</th><th class="text-end">BUDGET</th><th class="text-end">BALANCE</th><th class="budget-detail-action-heading">ACTION</th></tr></tfoot></table></div>
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 px-3 pb-3"><small class="text-muted" id="budgetDetailInfo"></small><div class="btn-group" id="budgetDetailPages"></div><label class="small text-muted">Show <select class="form-select form-select-sm d-inline-block w-auto" id="budgetDetailSize"><option>10</option><option>25</option><option>50</option><option>100</option></select> entries</label></div></div></div>
+<?php foreach($rows as $r):if($canUpdate):?><div class="modal fade" id="editBudgetModal<?=$r['id']?>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered modal-lg edit-budget-line-dialog"><div class="modal-content"><form method="post"><div class="modal-header"><h2 class="modal-title fs-5">Edit Budget</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="update_budget_line"><input type="hidden" name="budget_id" value="<?=$r['id']?>"><input type="hidden" name="activity_id" value="<?=$activityId?>"><div class="row g-3"><div class="col-md-3"><label class="form-label">Code</label><input class="form-control" name="gfs_code" maxlength="80" required value="<?=e($r['gfs_code'])?>"></div><div class="col-md-5"><label class="form-label">Description</label><input class="form-control" name="description" maxlength="1000" required value="<?=e($r['description'])?>"></div><div class="col-md-2"><label class="form-label">Budget</label><input class="form-control budget-amount-input" type="text" inputmode="numeric" name="budget" required value="<?=e(number_format((float)$r['budget'],0,'.',','))?>"></div><div class="col-md-2"><label class="form-label">Balance</label><input class="form-control budget-amount-input" type="text" inputmode="numeric" name="balance" required value="<?=e(number_format((float)$r['balance'],0,'.',','))?>"></div></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save</button></div></form></div></div></div><?php endif;?><?php if($canDelete):?><div class="modal fade" id="deleteBudgetModal<?=$r['id']?>" tabindex="-1" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form method="post"><div class="modal-header"><h2 class="modal-title fs-5">Delete Budget Line</h2><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body"><input type="hidden" name="csrf" value="<?=e(csrf_token())?>"><input type="hidden" name="action" value="delete_budget_line"><input type="hidden" name="budget_id" value="<?=$r['id']?>"><input type="hidden" name="activity_id" value="<?=$activityId?>">Are you sure you want to permanently delete <strong><?=e($r['description'])?> (<?=e($activity['activity_code'])?> - <?=e($r['gfs_code'])?>) - <?=number_format((float)$r['budget'],0,'.',',')?></strong>?</div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-danger">Delete</button></div></form></div></div></div><?php endif;?><?php endforeach;?>
+<style>
+/* Match the main Budget page's content frame and remove excess horizontal spacing. */
+.page-content{width:100%;max-width:none;padding-left:1rem;padding-right:1rem}
+.budget-details-summary-alert{margin:1rem!important}
+#budgetDetailTable{width:100%;margin-bottom:0;table-layout:auto}
+#budgetDetailTable .budget-detail-action-heading,#budgetDetailTable .budget-detail-action-cell{width:78px;min-width:78px;max-width:78px;white-space:nowrap;text-align:center;padding-left:.45rem;padding-right:.45rem;box-sizing:border-box}
+#budgetDetailTable .budget-detail-action-cell{position:relative}
+#budgetDetailTable .budget-detail-action-cell .dropdown>button{padding:.25rem .45rem}
+.budget-detail-dropdown .dropdown-menu{z-index:1090}
+/* Avoid Bootstrap's blue hover/focus/active fill on the action-menu commands. */
+#budgetDetailTable .dropdown-item,.budget-detail-dropdown .dropdown-item{
+ --bs-dropdown-link-hover-bg:transparent;--bs-dropdown-link-active-bg:transparent;
+ --bs-dropdown-link-hover-color:inherit;--bs-dropdown-link-active-color:inherit;
+ background:transparent!important;background-image:none!important;box-shadow:none!important;outline:none!important
+}
+#budgetDetailTable .dropdown-item:hover,#budgetDetailTable .dropdown-item:focus,#budgetDetailTable .dropdown-item:focus-visible,#budgetDetailTable .dropdown-item:active,
+.budget-detail-dropdown .dropdown-item:hover,.budget-detail-dropdown .dropdown-item:focus,.budget-detail-dropdown .dropdown-item:focus-visible,.budget-detail-dropdown .dropdown-item:active{
+ background:transparent!important;background-color:transparent!important;background-image:none!important;box-shadow:none!important;outline:none!important;color:inherit!important
+}
+.budget-detail-dropdown .dropdown-item.text-danger,.budget-detail-dropdown .dropdown-item.text-danger:hover,.budget-detail-dropdown .dropdown-item.text-danger:focus,.budget-detail-dropdown .dropdown-item.text-danger:focus-visible,.budget-detail-dropdown .dropdown-item.text-danger:active{color:#dc3545!important;-webkit-text-fill-color:#dc3545!important}
+.edit-budget-line-dialog{max-width:900px;width:calc(100% - 2rem)}
+@media(min-width:1200px){.edit-budget-line-dialog{max-width:920px}}
+@media(max-width:767.98px){.page-content{padding-left:.5rem;padding-right:.5rem}.edit-budget-line-dialog{width:calc(100% - 1rem);margin:.5rem auto}}
+
+/* Match activities.php action dropdown: neutral hover/focus and red Delete. */
+.budget-detail-dropdown .dropdown-menu .dropdown-item:not(.text-danger),
+.budget-detail-floating.dropdown-menu .dropdown-item:not(.text-danger){color:#17243a!important;-webkit-text-fill-color:#17243a!important}
+.budget-detail-dropdown .dropdown-menu .dropdown-item,
+.budget-detail-floating.dropdown-menu .dropdown-item{--bs-dropdown-link-hover-bg:#f1f5f9;--bs-dropdown-link-active-bg:#f1f5f9;--bs-dropdown-link-active-color:inherit}
+.budget-detail-dropdown .dropdown-menu .dropdown-item:is(:hover,:focus,:focus-visible,:active),
+.budget-detail-floating.dropdown-menu .dropdown-item:is(:hover,:focus,:focus-visible,:active){background:#f1f5f9!important;background-color:#f1f5f9!important;background-image:none!important;box-shadow:none!important;outline:none!important}
+.budget-detail-dropdown .dropdown-menu .dropdown-item.text-danger,
+.budget-detail-floating.dropdown-menu .dropdown-item.text-danger{color:#dc3545!important;-webkit-text-fill-color:#dc3545!important}
+</style>
+<script>
+(()=>{
+'use strict';
+const table=document.getElementById('budgetDetailTable');
+if(!table)return;
+let page=1;
+const getRows=()=>[...table.querySelectorAll('tbody tr.budget-detail-row')];
+const search=document.getElementById('budgetDetailSearch');
+const sizeSelect=document.getElementById('budgetDetailSize');
+const info=document.getElementById('budgetDetailInfo');
+const pages=document.getElementById('budgetDetailPages');
+// header/footer click-to-sort (app.js) reorders the rows: show the first page in the new order
+document.getElementById('budgetDetailTable')?.addEventListener('primis:table-sorted',()=>{page=1;render()});
+function render(){
+ const term=(search?.value||'').trim().toLocaleLowerCase();
+ const all=getRows();
+ const filtered=all.filter(row=>row.innerText.toLocaleLowerCase().includes(term));
+ const size=Math.max(1,parseInt(sizeSelect?.value||'10',10));
+ const totalPages=Math.max(1,Math.ceil(filtered.length/size));page=Math.min(Math.max(1,page),totalPages);
+ all.forEach(row=>row.hidden=true);
+ filtered.slice((page-1)*size,page*size).forEach((row,index)=>{row.hidden=false;const serial=row.querySelector('.budget-serial');if(serial)serial.textContent=String((page-1)*size+index+1)});
+ const empty=table.querySelector('.budget-detail-no-data');if(empty)empty.hidden=filtered.length>0;
+ if(info)info.textContent=filtered.length?`Showing ${(page-1)*size+1}–${Math.min(page*size,filtered.length)} of ${filtered.length} budget lines`:'No matching budget lines';
+ if(pages){pages.replaceChildren();const add=(label,disabled,active,fn)=>{const b=document.createElement('button');b.type='button';b.className='btn btn-sm '+(active?'btn-primary':'btn-outline-secondary');b.textContent=label;b.disabled=disabled;b.setAttribute('aria-label',label);b.onclick=fn;pages.appendChild(b)};add('Previous',page<=1,false,()=>{page--;render()});for(let n=1;n<=totalPages;n++)add(String(n),false,n===page,()=>{page=n;render()});add('Next',page>=totalPages,false,()=>{page++;render()})}
+}
+function cellText(v){return String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')}
+function exportData(){return [...table.querySelectorAll('thead tr')].map(r=>[...r.querySelectorAll('th')].map(c=>c.innerText.trim())).concat(getRows().filter(r=>!r.hidden).map(r=>[...r.querySelectorAll('td')].slice(0,5).map(c=>c.innerText.trim())))}
+window.primisBudgetDetailExport=function(kind){
+ const data=exportData();
+ if(kind==='copy'){navigator.clipboard?.writeText(data.map(r=>r.join('\t')).join('\n'));return}
+ if(kind==='print'||kind==='pdf'){
+  const w=window.open('','_blank');if(!w)return;
+  const body=data.map((r,i)=>'<tr>'+r.map(c=>i===0?'<th>'+cellText(c)+'</th>':'<td>'+cellText(c)+'</td>').join('')+'</tr>').join('');
+  w.document.write('<!doctype html><html><head><meta charset="UTF-8"><title>Budget Details</title><style>body{font:12px Arial;padding:20px}h2{margin-bottom:16px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:7px;text-align:left}th{background:#f1f4f8}</style></head><body><h2>Budget Details</h2><table>'+body+'</table></body></html>');
+  w.document.close();w.focus();setTimeout(()=>w.print(),300);return;
+ }
+ const csv=data.map(r=>r.map(c=>'"'+String(c).replaceAll('"','""')+'"').join(',')).join('\n');
+ const html='<!doctype html><html><head><meta charset="UTF-8"></head><body><table>'+data.map(r=>'<tr>'+r.map(c=>'<td>'+cellText(c)+'</td>').join('')+'</tr>').join('')+'</table></body></html>';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([kind==='excel'?html:'\ufeff'+csv],{type:kind==='excel'?'application/vnd.ms-excel':'text/csv;charset=utf-8'}));a.download=kind==='excel'?'primis-budget-details.xls':'primis-budget-details.csv';a.click();URL.revokeObjectURL(a.href);
+};
+search?.addEventListener('input',()=>{page=1;render()});sizeSelect?.addEventListener('change',()=>{page=1;render()});
+render();
+/* Place dropdowns outside the scroll viewport without trapping them above Bootstrap modals. */
+document.querySelectorAll('.budget-detail-dropdown').forEach(dd=>{
+ const btn=dd.querySelector('[data-bs-toggle="dropdown"]'),menu=dd.querySelector('.dropdown-menu');if(!btn||!menu)return;
+ const place=()=>{if(!menu.classList.contains('budget-detail-floating'))return;const r=btn.getBoundingClientRect();menu.style.position='fixed';menu.style.zIndex='1090';menu.style.display='block';menu.style.minWidth='150px';menu.style.left='0px';menu.style.top='0px';const w=Math.max(150,menu.scrollWidth),h=menu.offsetHeight||100,left=Math.max(8,Math.min(innerWidth-w-8,r.right-w)),below=innerHeight-r.bottom,top=below>=h+8?r.bottom+4:Math.max(8,r.top-h-4);menu.style.left=Math.round(left)+'px';menu.style.top=Math.round(Math.max(8,Math.min(innerHeight-h-8,top)))+'px'};
+ dd.addEventListener('show.bs.dropdown',()=>{document.body.appendChild(menu);menu.classList.add('budget-detail-floating');place()});dd.addEventListener('shown.bs.dropdown',place);
+ dd.addEventListener('hidden.bs.dropdown',()=>{menu.classList.remove('budget-detail-floating');menu.style.cssText='';dd.appendChild(menu)});
+ window.addEventListener('scroll',place,true);window.addEventListener('resize',place);
+});
+})();
+</script>
+<?php echo pm_countdown_js();require_once __DIR__.'/../includes/footer.php';?>

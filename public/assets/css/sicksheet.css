@@ -1,0 +1,150 @@
+/* Staff Permissions > Sicksheet (includes/sicksheet.php). Shares the frame, summary cards, toolbar and table styles of app.css. */
+
+/* status pills */
+/* same size and tinted look as the system's status pills (.task-status-pill / .hr-pill), one tint per status */
+.ss-pill{display:inline-block;padding:.12rem .55rem;border-radius:999px;font-size:.72rem;font-weight:700;white-space:nowrap;background:#e2e8f0;color:#334155}
+.ss-pill-pending{background:#fef3c7;color:#b45309}     /* amber   - waiting for the HRO */
+.ss-pill-authorized{background:#dcfce7;color:#15803d}  /* green   - valid, in the employee's hands */
+.ss-pill-returned{background:#dbeafe;color:#1d4ed8}    /* blue    - form back with the HRO */
+.ss-pill-completed{background:#ccfbf1;color:#0f766e}   /* teal    - closed, excuse duty recorded */
+.ss-pill-rejected{background:#fee2e2;color:#b91c1c}    /* red     - not authorised */
+.ss-pill-cancelled{background:#e2e8f0;color:#475569}   /* grey    - withdrawn by the employee */
+.ss-pill-expired{background:#ffedd5;color:#c2410c}     /* orange  - three months passed unused */
+.ss-pill-replaced{background:#ede9fe;color:#6d28d9}    /* purple  - replaced by a change of facility */
+[data-bs-theme="dark"] .ss-pill{background:#2a374e;color:#cbd5e1}
+[data-bs-theme="dark"] .ss-pill-pending{background:#78350f;color:#fde68a}[data-bs-theme="dark"] .ss-pill-authorized{background:#14532d;color:#bbf7d0}
+[data-bs-theme="dark"] .ss-pill-returned{background:#1e3a8a;color:#bfdbfe}[data-bs-theme="dark"] .ss-pill-completed{background:#134e4a;color:#99f6e4}
+[data-bs-theme="dark"] .ss-pill-rejected{background:#7f1d1d;color:#fecaca}[data-bs-theme="dark"] .ss-pill-cancelled{background:#334155;color:#e2e8f0}
+[data-bs-theme="dark"] .ss-pill-expired{background:#7c2d12;color:#fed7aa}[data-bs-theme="dark"] .ss-pill-replaced{background:#4c1d95;color:#ddd6fe}
+.ss-change{font-size:.76rem;color:#1d63c4;margin-top:.15rem}.ss-change span{color:#64748b}
+.ss-change.is-pending{color:#a15c00}.ss-change.is-replaced{color:#64748b}
+
+/* summary box and cards: the same look as the Tasks Management pages (they define it in their own <style>; app.css only colours the cards) */
+.task-request-summary{border:1px solid #cfe0f8;background:linear-gradient(135deg,#f4f8ff 0%,#eef7ff 50%,#f5fbff 100%);color:#17345b;border-radius:14px;padding:1.25rem;box-shadow:0 5px 18px rgba(26,69,120,.08)}
+.task-request-summary .task-summary-title{font-size:1.05rem;font-weight:800;margin-bottom:1rem;color:#173b68}
+.task-request-summary .task-summary-grid{display:grid;gap:.8rem;margin:0}
+.task-request-summary .task-summary-item{display:flex;flex-direction:column;justify-content:center;gap:.35rem}
+.task-request-summary .task-summary-label{font-size:.78rem;color:#63748d;font-weight:700;line-height:1.25}
+.task-request-summary .task-summary-item strong{font-size:1.15rem;color:#0f5c8d;font-variant-numeric:tabular-nums;line-height:1.2}
+[data-bs-theme="dark"] .task-request-summary{background:#1b2230;border-color:#2e3b4d;color:#d5deec}
+[data-bs-theme="dark"] .task-request-summary .task-summary-title{color:#d5deec}
+
+/* summary cards: all on one row (--n cards), two per row on small screens */
+.task-summary-grid.ss-cards-row{grid-template-columns:repeat(var(--n,4),minmax(0,1fr))!important}
+.ss-cards-row .task-summary-item{min-width:0}
+.ss-cards-row .task-summary-label{font-size:.74rem}
+@media(max-width:991.98px){.task-summary-grid.ss-cards-row{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+/* Request Sick Sheet while another sheet is still active: clickable, opens the explanation */
+.btn.ss-btn-blocked{opacity:.72}
+.btn.ss-btn-blocked:hover{opacity:1}
+
+/* modals: header and footer stay in view, the body scrolls. A <form> wrapping header/body/footer must keep Bootstrap's
+   column layout, otherwise everything below the screen edge is cut off (no scrollbar). */
+/* the bulk modal width rule (app.css) uses a .5rem margin: Bootstrap must size the scrollable dialog with the same margin,
+   or a tall modal is pushed above the top of the screen */
+.modal-dialog.bulk-modal-dialog{--bs-modal-margin:.5rem}
+.bulk-modal-dialog.modal-dialog-scrollable .modal-content > form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;max-height:100%;overflow:hidden}
+.bulk-modal-dialog.modal-dialog-scrollable .modal-content > form > .modal-header,
+.bulk-modal-dialog.modal-dialog-scrollable .modal-content > form > .modal-footer{flex:0 0 auto}
+.bulk-modal-dialog.modal-dialog-scrollable .modal-content > form > .modal-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+
+/* status banner on My Sick Sheets */
+.ss-banner{display:flex;align-items:flex-start;gap:.9rem;border-radius:14px;padding:1rem 1.15rem;margin-bottom:1rem;border:1px solid}
+.ss-banner .ss-banner-icon{width:2.4rem;height:2.4rem;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:1.1rem}
+.ss-banner h3{font-size:1rem;font-weight:800;margin:0 0 .2rem}
+.ss-banner p{margin:0;font-size:.9rem}
+.ss-banner-info{background:#f2f7ff;border-color:#cfe0f8;color:#17345b}.ss-banner-info .ss-banner-icon{background:#dbe8fb;color:#1d63c4}
+.ss-banner-ok{background:#f0faf4;border-color:#c5e8d3;color:#14532d}.ss-banner-ok .ss-banner-icon{background:#d4f0de;color:#17803f}
+.ss-banner-warn{background:#fff8ec;border-color:#ffe0a8;color:#6b3d00}.ss-banner-warn .ss-banner-icon{background:#ffeccc;color:#a15c00}
+.ss-banner-ed{background:#f6f2ff;border-color:#ddd0fb;color:#3b1f78}.ss-banner-ed .ss-banner-icon{background:#e7ddfd;color:#6537c9}
+.ss-validity{height:.4rem;border-radius:999px;background:#e5ebf3;overflow:hidden;margin-top:.55rem;max-width:22rem}
+.ss-validity span{display:block;height:100%;background:linear-gradient(90deg,#17803f,#4cc38a)}
+
+/* table cells */
+.ss-no{font-weight:700;color:#173b68;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ss-sub{font-size:.8rem;color:#64748b}
+.ss-days-left{font-size:.76rem;color:#64748b}
+.ss-days-left.is-low{color:#c23030;font-weight:700}
+
+/* timeline (view modal) */
+.ss-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4rem;margin:.25rem 0 1.1rem;counter-reset:ss}
+.ss-step{position:relative;text-align:center;padding-top:2.15rem;font-size:.8rem;color:#8a97ab}
+.ss-step::before{counter-increment:ss;content:counter(ss);position:absolute;top:0;left:50%;transform:translateX(-50%);width:1.8rem;height:1.8rem;border-radius:50%;background:#eef2f7;border:2px solid #d4dbe7;color:#8a97ab;font-weight:800;line-height:1.55rem;z-index:1}
+.ss-step::after{content:"";position:absolute;top:.85rem;left:calc(-50% + 1rem);width:calc(100% - 2rem);height:2px;background:#d4dbe7}
+.ss-step:first-child::after{display:none}
+.ss-step strong{display:block;font-size:.82rem;color:inherit}
+.ss-step small{display:block;color:#94a3b8;font-size:.72rem;min-height:1em}
+.ss-step.is-done{color:#17803f}.ss-step.is-done::before{content:"\2713";background:#17803f;border-color:#17803f;color:#fff}.ss-step.is-done::after{background:#17803f}
+.ss-step.is-current{color:#1d63c4}.ss-step.is-current::before{background:#1d63c4;border-color:#1d63c4;color:#fff;box-shadow:0 0 0 4px rgba(29,99,196,.15)}.ss-step.is-current::after{background:#17803f}
+.ss-step.is-stopped{color:#c23030}.ss-step.is-stopped::before{content:"\2715";background:#c23030;border-color:#c23030;color:#fff}
+
+/* details (view modal) */
+.ss-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.6rem;margin-bottom:1rem}
+.ss-fact{background:#f7f9fc;border:1px solid #e4eaf2;border-radius:10px;padding:.6rem .75rem}
+.ss-fact span{display:block;font-size:.72rem;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.03em}
+.ss-fact strong{display:block;color:#173b68;font-size:.92rem;overflow-wrap:anywhere}
+.ss-duty-list{list-style:none;margin:.45rem 0 0;padding:0;display:grid;gap:.5rem}
+.ss-duty-list li{display:flex;align-items:flex-start;gap:.6rem}
+.ss-duty-icon{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:1.75rem;height:1.75rem;border-radius:50%;font-size:.8rem}
+.ss-duty-icon.is-light{background:#dbeafe;color:#1d4ed8}
+.ss-duty-icon.is-excuse{background:#dcfce7;color:#15803d}
+.ss-duty-note{margin:.55rem 0 0;font-size:.8rem;opacity:.8}
+[data-bs-theme="dark"] .ss-duty-icon.is-light{background:#1e3a8a;color:#bfdbfe}
+[data-bs-theme="dark"] .ss-duty-icon.is-excuse{background:#14532d;color:#bbf7d0}
+/* a box the user ticks to sign or declare: the checkbox comes first and the whole box is clickable */
+.ss-sign{display:flex;align-items:flex-start;gap:.8rem;margin:0;padding:.9rem 1rem;border:2px solid #b9c7d9;border-radius:12px;background:#f7f9fc;cursor:pointer;transition:border-color .15s,background-color .15s}
+.ss-sign:hover{border-color:#198754}
+.ss-sign .form-check-input{flex:0 0 auto;width:1.5rem;height:1.5rem;margin:0;float:none;border:2px solid #198754;border-radius:.35rem;cursor:pointer}
+.ss-sign .form-check-input:checked{background-color:#198754;border-color:#198754}
+.ss-sign .form-check-input:focus{box-shadow:0 0 0 .2rem rgba(25,135,84,.25)}
+.ss-sign:has(.form-check-input:checked){border-color:#198754;background:#e8f6ee}
+.ss-sign-sm{gap:.6rem;padding:.55rem .75rem;border-width:1.5px;border-radius:10px;font-size:.84rem}
+.ss-sign-sm .form-check-input{width:1.2rem;height:1.2rem}
+.ss-sign-sm+.ss-sign-sm{margin-top:.4rem}
+[data-bs-theme="dark"] .ss-sign{background:#1d2530;border-color:#3a4a60}
+[data-bs-theme="dark"] .ss-sign:has(.form-check-input:checked){background:#14352a;border-color:#198754}
+.ss-panel{border:1px solid #d5deea;border-radius:12px;overflow:hidden;background:#fff;margin:0 0 1.75rem}
+.ss-panel-head{background:#eef3f9;border-bottom:1px solid #d5deea;padding:.7rem 1rem}
+.ss-panel-head h2,.ss-table-title{font-size:1rem;font-weight:700;color:#1f3a5f;margin:0}
+.ss-panel-head h2 i,.ss-table-title i{margin-right:.45rem;color:#2e75b6}
+.ss-panel-head p{font-size:.8rem;color:#5b6b80;margin:.25rem 0 0}
+.ss-panel .table{margin-bottom:0}
+.ss-panel .table th:first-child,.ss-panel .table td:first-child{padding-left:1rem}
+.ss-table-title{margin:0 0 .75rem}
+[data-bs-theme="dark"] .ss-panel{background:#1b212d;border-color:#2e3b4d}
+[data-bs-theme="dark"] .ss-panel-head{background:#1d2530;border-color:#2e3b4d}
+[data-bs-theme="dark"] .ss-panel-head h2,[data-bs-theme="dark"] .ss-table-title{color:#d5deec}
+[data-bs-theme="dark"] .ss-panel-head p{color:#9fb0c6}
+.ss-section-title{font-size:.78rem;font-weight:800;color:#41546f;text-transform:uppercase;letter-spacing:.05em;margin:1rem 0 .5rem}
+.ss-ed-box{border:1px dashed #c9b8f5;background:#faf8ff;border-radius:12px;padding:.8rem 1rem}
+.ss-history{list-style:none;margin:0;padding:0;border-left:2px solid #e4eaf2}
+.ss-history li{position:relative;padding:.1rem 0 .7rem 1rem}
+.ss-history li::before{content:"";position:absolute;left:-.42rem;top:.35rem;width:.7rem;height:.7rem;border-radius:50%;background:#1d63c4;border:2px solid #fff;box-shadow:0 0 0 1px #c7d6ea}
+.ss-history .ss-h-action{font-weight:700;color:#173b68}
+.ss-history .ss-h-meta{font-size:.76rem;color:#64748b}
+.ss-history .ss-h-comment{font-size:.86rem;margin-top:.15rem;white-space:pre-line}
+.ss-file{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;border:1px solid #e4eaf2;border-radius:10px;padding:.55rem .75rem;background:#fff}
+.ss-file i{color:#c23030;font-size:1.2rem}
+
+/* request form styled after the official Sick Sheet Form */
+.ss-official{border:1px solid #d9e1ec;border-radius:12px;padding:1.1rem 1.3rem;background:#fffdf8}
+.ss-official-head{text-align:center;line-height:1.35;margin-bottom:.9rem}
+.ss-official-head .ss-appendix{font-weight:800;letter-spacing:.04em}
+.ss-official-head .ss-small{font-size:.8rem;color:#64748b}
+.ss-official-head .ss-form-name{font-weight:800;font-size:1.05rem;margin-top:.35rem;letter-spacing:.05em}
+.ss-instructions{font-size:.82rem;color:#475569;margin:0;padding-left:1.1rem}
+.ss-instructions li{margin-bottom:.2rem}
+
+/* excuse duty calculator */
+.ss-ed-calc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin-top:.6rem}
+.ss-ed-calc div{background:#f7f9fc;border:1px solid #e4eaf2;border-radius:10px;padding:.55rem .75rem}
+.ss-ed-calc span{display:block;font-size:.72rem;color:#64748b;font-weight:700;text-transform:uppercase}
+.ss-ed-calc strong{font-size:1rem;color:#173b68}
+
+@media(max-width:575.98px){.ss-steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:1rem}.ss-step:nth-child(3)::after{display:none}.ss-ed-calc{grid-template-columns:1fr}}
+
+[data-bs-theme="dark"] .ss-fact,[data-bs-theme="dark"] .ss-ed-calc div{background:#1d2530;border-color:#2e3b4d}
+[data-bs-theme="dark"] .ss-fact strong,[data-bs-theme="dark"] .ss-ed-calc strong,[data-bs-theme="dark"] .ss-no,[data-bs-theme="dark"] .ss-history .ss-h-action{color:#d5deec}
+[data-bs-theme="dark"] .ss-official{background:#1b212d;border-color:#2e3b4d}
+[data-bs-theme="dark"] .ss-file{background:#1b212d;border-color:#2e3b4d}
